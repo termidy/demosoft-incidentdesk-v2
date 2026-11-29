@@ -4,6 +4,7 @@ What changed for the people who use IncidentDesk: on-call engineers, support and
 
 ## Unreleased
 
+- Download filtered incidents with their titles as CSV from the API.
 - Incident titles must contain 1–200 characters after surrounding whitespace is removed.
 - Production keeps resolved incidents for two years.
 - On-call engineers can manage mobile alert subscriptions by service and minimum priority.

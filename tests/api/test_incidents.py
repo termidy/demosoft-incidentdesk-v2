@@ -1,6 +1,10 @@
+import csv
+import io
+from datetime import datetime, timezone
+
 import pytest
 
-from incidentdesk.models import Service
+from incidentdesk.models import Incident, Service
 
 pytestmark = pytest.mark.db
 
@@ -54,6 +58,56 @@ def test_list_filters_by_priority(client, login):
                                     "opened_at": "2026-10-13T19:00:00Z"})
     client.post("/incidents", json={"service": "login-service", "title": "B", "severity": "critical"})
     assert [i["title"] for i in client.get("/incidents", params={"priority": "P3"}).json()] == ["A"]
+
+
+def test_export_csv_has_header_title_and_local_times(client, login):
+    client.post("/incidents", json={"service": "login-service", "title": "Login, unavailable",
+                                    "severity": "major", "opened_at": "2026-10-13T19:00:00Z"})
+    response = client.get("/incidents/export.csv")
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/csv")
+    assert response.headers["content-disposition"] == 'attachment; filename="incidents.csv"'
+    assert list(csv.reader(io.StringIO(response.text))) == [
+        ["key", "title", "service", "severity", "priority", "status", "opened", "resolved"],
+        ["INC-4801", "Login, unavailable", "login-service", "major", "P1", "open", "2026-10-13 14:00", ""],
+    ]
+
+
+@pytest.mark.parametrize("params", [
+    {"status": "resolved"},
+    {"service": "other-service"},
+    {"priority": "P1"},
+    {"opened_after": "2026-10-13T20:00:00+01:00"},
+])
+def test_export_csv_uses_list_filters(client, login, db, params):
+    other = Service(slug="other-service", name="Other Service", team="identity", rotation="amer",
+                    customer_facing=True)
+    db.add(other)
+    db.commit()
+    first = client.post("/incidents", json={"service": "login-service", "title": "First", "severity": "cosmetic",
+                                            "opened_at": "2026-10-12T19:00:00Z"}).json()
+    second = client.post("/incidents", json={"service": "other-service", "title": "Second", "severity": "critical",
+                                             "opened_at": "2026-10-13T19:00:00Z"}).json()
+    client.post(f"/incidents/{second['key']}/resolve")
+    assert first["priority"] != second["priority"]
+    response = client.get("/incidents/export.csv", params=params)
+    assert response.status_code == 200
+    rows = list(csv.DictReader(io.StringIO(response.text)))
+    assert [row["title"] for row in rows] == ["Second"]
+
+
+def test_export_csv_returns_all_rows_and_header_for_no_matches(client, login, db):
+    db.add_all([
+        Incident(key=f"INC-{i}", title=f"Incident {i}", service=login, severity="major", priority="P2",
+                 status="open", opened_at=datetime(2026, 10, 13, 19, tzinfo=timezone.utc))
+        for i in range(51)
+    ])
+    db.commit()
+    rows = list(csv.reader(io.StringIO(client.get("/incidents/export.csv").text)))
+    assert len(rows) == 52
+    response = client.get("/incidents/export.csv", params={"status": "resolved", "service": "login-service"})
+    assert response.status_code == 200
+    assert list(csv.reader(io.StringIO(response.text))) == [rows[0]]
 
 
 def test_sla_of_an_incident(client, login):
