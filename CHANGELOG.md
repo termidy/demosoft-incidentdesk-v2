@@ -4,6 +4,7 @@ What changed for the people who use IncidentDesk: on-call engineers, support and
 
 ## Unreleased
 
+- `incidentdesk weekly <day>` prints the weekly report (Monday to Sunday, service time zone) as JSON, so the Monday review no longer needs seven `report` runs.
 - Incident titles must contain 1–200 characters after surrounding whitespace is removed.
 - Production keeps resolved incidents for two years.
 - On-call engineers can manage mobile alert subscriptions by service and minimum priority.
