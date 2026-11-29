@@ -1,6 +1,6 @@
 # SLA breach warnings
 
-Status: Proposed
+Status: Accepted
 
 ## Context
 
@@ -93,6 +93,12 @@ do not require rescheduling jobs. This recommendation is **not a decision**;
 the architect should choose after considering the timing tolerance, expected
 incident volume, and available scheduling and chat infrastructure. If an
 exact five-minute guarantee is essential, polling alone may be unsuitable.
+
+## Decision
+
+Option 1, inside the breach check that production already runs every five minutes (config/production.yaml, sla.breach_check_minutes). A check every five minutes cannot promise a warning five minutes ahead, so the check warns when a target is due within ten minutes. The interval is production configuration: it stays with the SRE.
+
+No response warning for P1: the escalation policy already pages on-call at once and the team lead at 10 minutes (incidentdesk/escalation/policy.py).
 
 ## Open questions
 
