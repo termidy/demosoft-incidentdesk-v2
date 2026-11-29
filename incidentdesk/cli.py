@@ -2,6 +2,7 @@
 
 import argparse
 import json
+from contextlib import contextmanager
 from datetime import date, timezone
 
 
@@ -17,30 +18,43 @@ def cmd_seed(args) -> None:
     print(json.dumps(seed(reset=args.reset)))
 
 
-def cmd_sla(args) -> None:
+@contextmanager
+def loaded_incidents(open_only: bool = False):
+    """Open a database session and yield the incidents; the session stays open for lazy loading."""
     from sqlalchemy import select
 
     from incidentdesk.db import session
     from incidentdesk.models import Incident
+
+    query = select(Incident)
+    if open_only:
+        query = query.where(Incident.status != "resolved")
+    with session() as s:
+        yield list(s.scalars(query))
+
+
+def cmd_sla(args) -> None:
     from incidentdesk.sla import breaches
     from incidentdesk.timeutil import now
 
-    with session() as s:
-        open_ones = list(s.scalars(select(Incident).where(Incident.status != "resolved")))
+    with loaded_incidents(open_only=True) as open_ones:
         at = now()
         for key, target in breaches(open_ones, at):
             print(f"{key} {target} breached (checked {at.astimezone(timezone.utc):%Y-%m-%d %H:%M} UTC)")
 
 
 def cmd_report(args) -> None:
-    from sqlalchemy import select
-
-    from incidentdesk.db import session
-    from incidentdesk.models import Incident
     from incidentdesk.reports.daily import daily_report
 
-    with session() as s:
-        print(json.dumps(daily_report(list(s.scalars(select(Incident))), date.fromisoformat(args.day)), indent=2))
+    with loaded_incidents() as incidents:
+        print(json.dumps(daily_report(incidents, date.fromisoformat(args.day)), indent=2))
+
+
+def cmd_weekly(args) -> None:
+    from incidentdesk.reports.weekly import weekly_report
+
+    with loaded_incidents() as incidents:
+        print(json.dumps(weekly_report(incidents, date.fromisoformat(args.day)), indent=2))
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -62,6 +76,10 @@ def build_parser() -> argparse.ArgumentParser:
     report = sub.add_parser("report", help="print the daily report of one day (service time zone)")
     report.add_argument("day", help="YYYY-MM-DD")
     report.set_defaults(func=cmd_report)
+
+    weekly = sub.add_parser("weekly", help="print the weekly report of the week that holds one day (Monday to Sunday, service time zone)")
+    weekly.add_argument("day", help="YYYY-MM-DD, any day of the week")
+    weekly.set_defaults(func=cmd_weekly)
     return parser
 
 
