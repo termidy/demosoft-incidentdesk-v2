@@ -3,11 +3,13 @@
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from incidentdesk import incidents as lifecycle
 from incidentdesk.db import get_session
+from incidentdesk.exporters.csv_export import incidents_csv
 from incidentdesk.models import Incident, Service
 from incidentdesk.schemas import IncidentIn, IncidentOut, SlaOut
 from incidentdesk.sla import sla_status
@@ -35,15 +37,11 @@ def _utc(value: datetime) -> datetime:
     return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
 
 
-@router.get("", response_model=list[IncidentOut])
-def list_incidents(
+def _incidents_query(
     status: str | None = None,
     service: str | None = None,
     priority: str | None = None,
     opened_after: datetime | None = None,
-    limit: int = Query(50, le=200),
-    offset: int = 0,
-    session: Session = Depends(get_session),
 ):
     query = select(Incident).join(Service).order_by(Incident.opened_at.desc())
     if status:
@@ -54,7 +52,37 @@ def list_incidents(
         query = query.where(Incident.priority == priority)
     if opened_after:
         query = query.where(Incident.opened_at >= _utc(opened_after))
+    return query
+
+
+@router.get("", response_model=list[IncidentOut])
+def list_incidents(
+    status: str | None = None,
+    service: str | None = None,
+    priority: str | None = None,
+    opened_after: datetime | None = None,
+    limit: int = Query(50, le=200),
+    offset: int = 0,
+    session: Session = Depends(get_session),
+):
+    query = _incidents_query(status, service, priority, opened_after)
     return [to_out(i) for i in session.scalars(query.limit(limit).offset(offset))]
+
+
+@router.get("/export.csv")
+def export_incidents(
+    status: str | None = None,
+    service: str | None = None,
+    priority: str | None = None,
+    opened_after: datetime | None = None,
+    session: Session = Depends(get_session),
+):
+    query = _incidents_query(status, service, priority, opened_after)
+    return Response(
+        incidents_csv(list(session.scalars(query))),
+        media_type="text/csv",
+        headers={"Content-Disposition": 'attachment; filename="incidents.csv"'},
+    )
 
 
 @router.post("", response_model=IncidentOut, status_code=201)

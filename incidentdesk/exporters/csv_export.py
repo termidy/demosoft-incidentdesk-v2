@@ -2,22 +2,21 @@
 
 import csv
 import io
-
-import pytz
+from zoneinfo import ZoneInfo
 
 from incidentdesk.config import settings
 from incidentdesk.models import Incident
 
-COLUMNS = ["key", "service", "severity", "priority", "status", "opened", "resolved"]
+COLUMNS = ["key", "title", "service", "severity", "priority", "status", "opened", "resolved"]
 
 
 def incidents_csv(incidents: list[Incident]) -> str:
-    tz = pytz.timezone(settings().timezone)
+    tz = ZoneInfo(settings().timezone)
     out = io.StringIO()
     writer = csv.writer(out)
     writer.writerow(COLUMNS)
     for i in incidents:
         resolved = i.resolved_at.astimezone(tz).strftime("%Y-%m-%d %H:%M") if i.resolved_at else ""
-        writer.writerow([i.key, i.service.slug, i.severity, i.priority, i.status,
+        writer.writerow([i.key, i.title, i.service.slug, i.severity, i.priority, i.status,
                          i.opened_at.astimezone(tz).strftime("%Y-%m-%d %H:%M"), resolved])
     return out.getvalue()
