@@ -4,6 +4,7 @@ What changed for the people who use IncidentDesk: on-call engineers, support and
 
 ## Unreleased
 
+- Installs now require Starlette 1.3.1 or newer to address six security advisories.
 - Incident titles must contain 1–200 characters after surrounding whitespace is removed.
 - Production keeps resolved incidents for two years.
 - On-call engineers can manage mobile alert subscriptions by service and minimum priority.
