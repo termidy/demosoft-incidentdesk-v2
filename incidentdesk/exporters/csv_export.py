@@ -17,6 +17,9 @@ def incidents_csv(incidents: list[Incident]) -> str:
     writer.writerow(COLUMNS)
     for i in incidents:
         resolved = i.resolved_at.astimezone(tz).strftime("%Y-%m-%d %H:%M") if i.resolved_at else ""
-        writer.writerow([i.key, i.title, i.service.slug, i.severity, i.priority, i.status,
+        title = i.title
+        if title.lstrip().startswith(("=", "+", "-", "@")) or title.startswith(("\t", "\r", "\n")):
+            title = "'" + title
+        writer.writerow([i.key, title, i.service.slug, i.severity, i.priority, i.status,
                          i.opened_at.astimezone(tz).strftime("%Y-%m-%d %H:%M"), resolved])
     return out.getvalue()
